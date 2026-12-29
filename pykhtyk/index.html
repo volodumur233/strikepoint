@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="uk"><head><meta charset="utf-8">
 <title>Чайник Пихтик</title>
-<meta name="claude:search" content="An original arcade maze game in Ukrainian. The player steers a small walking teapot through a night garden, collects herbs, puts garden pests to sleep with puffs of steam, refills at puddles and reaches the samovar. Six levels, keyboard and touch controls, plum and teal cartoon look.">
+<meta name="claude:search" content="An original arcade maze game in Ukrainian. The player steers a small walking teapot through a night garden, collects herbs, puts garden pests to sleep with puffs of steam, grows temporary bushes to block them, refills at puddles and reaches the samovar. Six levels for one player or two on one keyboard, keyboard and touch controls, plum and teal cartoon look.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600&family=Shantell+Sans:wght@800&display=swap">
 <style>
@@ -26,18 +26,18 @@ canvas{display:block;width:100%;border-radius:16px;background:#70405c}
 #pad{display:none;justify-content:space-between;align-items:center;margin-top:14px;user-select:none;-webkit-user-select:none}
 #dirs{display:grid;grid-template-columns:repeat(3,56px);grid-auto-rows:56px;gap:4px}
 #dirs button{padding:0;font-size:22px;touch-action:none}
-#puff{width:112px;height:112px;border-radius:50%;touch-action:none}
-@media(pointer:coarse){#pad{display:flex}#help{display:none}}
+#acts{display:grid;gap:10px}#acts button{width:104px;height:84px;padding:4px;touch-action:none}#puff{border-radius:26px}
+@media(pointer:coarse){#pad{display:flex}#help,#duo{display:none}}
 #help{margin-top:12px;color:#e6c9dc}
 @media(max-width:520px){h1{font-size:26px}h2{font-size:26px}#over{gap:8px;font-size:14px;line-height:1.35}#box{padding:8px}#over{inset:8px}}
 </style></head><body><main>
-<header><h1>Чайник Пихтик</h1><div><button class="q" id="snd" aria-pressed="true">Звук: так</button> <button class="q" id="pause">Пауза</button></div></header>
+<header><h1>Чайник Пихтик</h1><div id="top"><button class="q" id="duo">Гравців: 1</button> <button class="q" id="snd" aria-pressed="true">Звук: так</button> <button class="q" id="pause">Пауза</button></div></header>
 <div id="hud"><span id="hl"></span><span id="hh"></span><span id="hw"></span><span id="ht"></span></div>
 <div id="box"><canvas id="c" width="1248" height="1056" aria-label="Ігрове поле"></canvas>
 <div id="over"><h2 id="ot"></h2><p id="op"></p><button id="ob"></button></div></div>
-<div id="pad"><div id="dirs"><i></i><button data-d="0" aria-label="Вгору">▲</button><i></i><button data-d="3" aria-label="Вліво">◀</button><i></i><button data-d="1" aria-label="Вправо">▶</button><i></i><button data-d="2" aria-label="Вниз">▼</button><i></i></div><button id="puff">Пара!</button></div>
+<div id="pad"><div id="dirs"><i></i><button data-d="0" aria-label="Вгору">▲</button><i></i><button data-d="3" aria-label="Вліво">◀</button><i></i><button data-d="1" aria-label="Вправо">▶</button><i></i><button data-d="2" aria-label="Вниз">▼</button><i></i></div><div id="acts"><button id="puff">Пара</button><button id="bush" class="q">Кущ</button></div></div>
 <nav id="lv" aria-label="Рівні"></nav>
-<p id="help">Стрілки або WASD: рух. Пробіл: пара. P: пауза. R: рівень спочатку.</p>
+<p id="help"></p>
 </main>
 <script>{
 // # живопліт, P старт, S самовар, ~ калюжа, t/c/r трави 1-ї/2-ї/3-ї хвилі,
@@ -120,58 +120,72 @@ const cv=$('c'),g=cv.getContext('2d');
 let save={open:0,stars:[]};
 try{const s=JSON.parse(localStorage.getItem('pykhtyk1'));if(s&&Array.isArray(s.stars))save=s}catch{}
 const store=()=>{try{localStorage.setItem('pykhtyk1',JSON.stringify(save))}catch{}};
-let S,mode='menu',next=()=>{},held=[],tap=-1,snd=true,ac,clock=0;
+let S,mode='menu',next=()=>{},held=[[],[]],tap=[-1,-1],duo=false,snd=true,ac,clock=0;
 
 function tone(f,d,type='triangle',v=.12,to=f,at=0){if(!snd||!ac)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime+at;
  o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);
  a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d)}
 function wake(){try{ac??=new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}}
 
-function load(l){S={l,t:0,water:3,wave:0,herbs:[],mobs:[],pud:[],steam:[],bits:[],open:false,wall:[]};
+function load(l){S={l,t:0,grow:[],ps:[],wave:0,herbs:[],mobs:[],pud:[],steam:[],bits:[],open:false,wall:[]};
  LEVELS[l].m.forEach((r,y)=>[...r].forEach((c,x)=>{
   if(c==='#')S.wall[y*W+x]=1;
-  else if(c==='P')S.p={x,y,nx:x,ny:y,k:0,d:2};
+  else if(c==='P')S.ps.push(S.p={i:0,x,y,nx:x,ny:y,k:0,d:2,water:3,down:false,inv:0});
   else if(c==='S')S.pot={x,y};
   else if(c==='~')S.pud.push({x,y,dry:0});
   else if('tcr'.includes(c))S.herbs.push({x,y,w:'tcr'.indexOf(c)});
   else if('abh'.includes(c))S.mobs.push({c,x,y,nx:x,ny:y,k:0,d:1,z:0})}));
- S.wave=Math.min(...S.herbs.map(h=>h.w));held=[];tap=-1;nav()}
+ S.wave=Math.min(...S.herbs.map(h=>h.w));
+ if(duo){const p=S.p,d=[1,3,0,2].find(d=>{const x=p.x+DX[d],y=p.y+DY[d];return free(x,y)&&!isPot(x,y)}),x=p.x+DX[d],y=p.y+DY[d];S.ps.push({...p,i:1,x,y,nx:x,ny:y})}
+ calm();nav()}
+const calm=()=>{held=[[],[]];tap=[-1,-1]};
+const grown=(x,y)=>S.grow.some(b=>b.x===x&&b.y===y);
 const isPot=(x,y)=>S.pot.x===x&&S.pot.y===y;
 const inside=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
-const free=(x,y)=>inside(x,y)&&!S.wall[y*W+x];
+const soil=(x,y)=>inside(x,y)&&!S.wall[y*W+x],free=(x,y)=>soil(x,y)&&!grown(x,y);
 const pos=o=>[o.x+(o.nx-o.x)*o.k,o.y+(o.ny-o.y)*o.k];
 
 function show(t,p,b,f){$('ot').textContent=t;$('op').textContent=p;$('ob').textContent=b;next=f;$('over').hidden=false;$('ob').focus({preventScroll:true})}
 function play(){mode='play';$('over').hidden=true;$('ob').blur()}
 function intro(l){load(l);mode='menu';show(l?`${l+1}. ${LEVELS[l].n}`:'Глава 1. Нічний город',
- ['Збери трави для чаю й добіжи до самовара. Пара присипляє шкідників, а калюжі доливають воду.','Тут два равлики. Сонного шкідника можна спокійно обійти.','Жук біжить за тобою, щойно почує поруч. Бережи воду.','Міль літає просто над живоплотом. Після ромашки визріють ягоди.','Коридори довгі: перевір воду, перш ніж звертати.','Прокинулися всі. Останній рівень глави!'][l],'Грати',play)}
+ ['Збери трави й добіжи до самовара. Пара присипляє шкідників, а политий кущ перекриває їм шлях. Воду дають калюжі.','Тут два равлики. Сонного шкідника можна спокійно обійти.','Жук біжить за тобою, щойно почує поруч. Бережи воду.','Міль літає просто над живоплотом. Після ромашки визріють ягоди.','Коридори довгі: перевір воду, перш ніж звертати.','Прокинулися всі. Останній рівень глави!'][l],'Грати',play)}
 function nav(){$('lv').innerHTML=LEVELS.map((v,i)=>`<button class="q" data-l="${i}" ${i>save.open?'disabled':''} aria-current="${i===S.l}" aria-label="Рівень ${i+1}: ${v.n}">${i+1}<br>${'★'.repeat(save.stars[i]||0)||'·'}</button>`).join('')}
 
-function puff(){if(mode!=='play')return;if(!S.water){tone(140,.12,'square',.05);return}
- S.water--;const p=S.p;let x=p.k>.5?p.nx:p.x,y=p.k>.5?p.ny:p.y;
- for(let i=0;i<4&&free(x,y)&&!(isPot(x,y)&&!S.open);i++){S.steam.push({x,y,t:2.5-i*.12});x+=DX[p.d];y+=DY[p.d]}
+const cell=p=>p.k>.5?[p.nx,p.ny]:[p.x,p.y];
+// Пара: до 4 клітинок уперед, зрізає вирощені кущі
+function puff(i=0){const p=S.ps[i];if(mode!=='play'||!p||p.down)return;if(!p.water){tone(140,.12,'square',.05);return}
+ p.water--;let[x,y]=cell(p);
+ for(let n=0;n<4&&soil(x,y)&&!(isPot(x,y)&&!S.open);n++){if(grown(x,y)){S.grow=S.grow.filter(b=>b.x!==x||b.y!==y);burst(x,y,'#8ee06b')}
+  S.steam.push({x,y,t:2.5-n*.12});x+=DX[p.d];y+=DY[p.d]}
  tone(900,.35,'sine',.12,1500)}
+// Кущ: росте на вільній клітинці попереду й в'яне за 8 секунд
+function plant(i=0){const p=S.ps[i];if(mode!=='play'||!p||p.down)return;
+ const x=p.nx+DX[p.d],y=p.ny+DY[p.d],on=o=>(o.x===x&&o.y===y)||(o.nx===x&&o.ny===y);
+ if(!p.water||!free(x,y)||isPot(x,y)||[...S.herbs,...S.pud,...S.mobs,...S.ps].some(on)){tone(140,.12,'square',.05);return}
+ p.water--;S.grow.push({x,y,t:8});burst(x,y,'#8ee06b');tone(220,.25,'triangle',.14,440)}
 function chase(m){ // пошук найкоротшого шляху від гравця до жука
- const q=[[S.p.nx,S.p.ny,0]],seen=new Set([S.p.ny*W+S.p.nx]);
+ const up=S.ps.filter(p=>!p.down),q=up.map(p=>[p.nx,p.ny,0]),seen=new Set(up.map(p=>p.ny*W+p.nx));
  for(const[x,y,n]of q){if(n>7)break;for(let d=0;d<4;d++){const a=x+DX[d],b=y+DY[d];
   if(a===m.x&&b===m.y)return(d+2)%4;
   if(free(a,b)&&!isPot(a,b)&&!seen.has(b*W+a)){seen.add(b*W+a);q.push([a,b,n+1])}}}return-1}
 function think(m){const ok=d=>{const x=m.x+DX[d],y=m.y+DY[d];return m.c==='h'?inside(x,y):free(x,y)&&!isPot(x,y)};
  let d=m.c==='b'?chase(m):-1;
- if(m.c==='h'&&Math.random()<.55){const a=S.p.x-m.x,b=S.p.y-m.y;d=Math.abs(a)>Math.abs(b)?(a>0?1:3):(b>0?2:0)}
+ if(m.c==='h'&&Math.random()<.55){const far=p=>Math.abs(p.x-m.x)+Math.abs(p.y-m.y),p=S.ps.filter(p=>!p.down).sort((a,b)=>far(a)-far(b))[0],a=p.x-m.x,b=p.y-m.y;d=Math.abs(a)>Math.abs(b)?(a>0?1:3):(b>0?2:0)}
  if(d<0||!ok(d)){const o=[0,1,2,3].filter(e=>ok(e)&&e!==(m.d+2)%4);
   d=ok(m.d)&&Math.random()<.65?m.d:o.length?o[Math.random()*o.length|0]:(m.d+2)%4}
  if(ok(d)){m.d=d;m.nx=m.x+DX[d];m.ny=m.y+DY[d]}}
 function step(o,v,dt){if(o.nx===o.x&&o.ny===o.y)return false;o.k+=v*dt;if(o.k>=1){o.x=o.nx;o.y=o.ny;o.k=0;return true}return false}
 function burst(x,y,c){for(let i=0;i<9;i++)S.bits.push({x,y,a:i*.7,t:.5,c})}
 
-function update(dt){S.t+=dt;const p=S.p;
- step(p,4.6,dt);
- if(p.x===p.nx&&p.y===p.ny){const d=held.length?held.at(-1):tap;tap=-1;
-  if(d>=0){p.d=d;const x=p.x+DX[d],y=p.y+DY[d];if(free(x,y)&&(S.open||!isPot(x,y))){p.nx=x;p.ny=y}}}
- const[px,py]=pos(p),near=o=>Math.hypot(o.x-px,o.y-py)<.5;
+function update(dt){S.t+=dt;
+ for(const p of S.ps){p.inv=Math.max(0,p.inv-dt);if(p.down)continue;step(p,4.6,dt);
+  if(p.x===p.nx&&p.y===p.ny){const h=held[p.i],d=h.length?h.at(-1):tap[p.i];tap[p.i]=-1;
+   if(d>=0){p.d=d;const x=p.x+DX[d],y=p.y+DY[d];if(free(x,y)&&(S.open||!isPot(x,y))){p.nx=x;p.ny=y}}}}
+ const dist=(p,x,y)=>{const[a,b]=pos(p);return Math.hypot(x-a,y-b)},up=()=>S.ps.filter(p=>!p.down),near=o=>up().find(p=>dist(p,o.x,o.y)<.5);
+ for(const p of S.ps)if(p.down&&up().some(o=>dist(o,...pos(p))<.8)){p.down=false;p.inv=2;burst(...pos(p),'#ffd166');tone(440,.25,'triangle',.14,880)}
+ S.grow=S.grow.filter(b=>(b.t-=dt)>0);
  S.steam=S.steam.filter(s=>(s.t-=dt)>0);S.bits=S.bits.filter(b=>(b.t-=dt)>0);
- for(const q of S.pud){q.dry=Math.max(0,q.dry-dt);if(!q.dry&&S.water<3&&near(q)){S.water=3;q.dry=8;tone(300,.25,'sine',.15,620);burst(q.x,q.y,'#7fd8e8')}}
+ for(const q of S.pud){q.dry=Math.max(0,q.dry-dt);const p=near(q);if(!q.dry&&p&&p.water<3){p.water=3;q.dry=8;tone(300,.25,'sine',.15,620);burst(q.x,q.y,'#7fd8e8')}}
  const n=S.herbs.length;S.herbs=S.herbs.filter(h=>{if(h.w!==S.wave||!near(h))return true;burst(h.x,h.y,'#ffd166');return false});
  if(S.herbs.length<n){tone(520,.12);tone(780,.16,'triangle',.12,780,.07);
   if(!S.herbs.length){S.open=true;[392,494,587].forEach((f,i)=>tone(f,.25,'triangle',.12,f,.15+i*.1))}
@@ -181,8 +195,9 @@ function update(dt){S.t+=dt;const p=S.p;
   const[x,y]=pos(m);
   if(S.steam.some(s=>Math.hypot(s.x-x,s.y-y)<.7)){m.z=5;tone(330,.4,'sine',.08,130);continue}
   if(S.t>1){if(m.x===m.nx&&m.y===m.ny)think(m);step(m,{a:1.7,b:2.5,h:1.6}[m.c],dt)}
-  if(Math.hypot(x-px,y-py)<.6){mode='lost';tone(300,.6,'sawtooth',.08,70);burst(px,py,'#fff1e0');
-   const l=S.l;show('Дзень! Кришечка злетіла','Шкідник торкнувся Пихтика. Спробуй спершу приспати його парою.','Ще раз',()=>{load(l);play()});return}}
+  for(const p of up())if(!p.inv&&dist(p,x,y)<.6){p.down=true;held[p.i]=[];tone(300,.6,'sawtooth',.08,70);burst(...pos(p),'#fff1e0')}
+  if(!up().length){mode='lost';const l=S.l;
+   show('Дзень! Кришечка злетіла',duo?'Обидва чайники перекинулися. Підбігай до друга, щоб підняти його.':'Шкідник торкнувся Пихтика. Приспи його парою або перекрий шлях кущем.','Ще раз',()=>{load(l);play()});return}}
  if(S.open&&near(S.pot))win()}
 function win(){mode='won';const l=S.l,L=LEVELS[l],s=S.t<=L.par?3:S.t<=L.par*1.6?2:1;
  save.stars[l]=Math.max(save.stars[l]||0,s);save.open=Math.max(save.open,Math.min(l+1,LEVELS.length-1));store();nav();
@@ -203,11 +218,11 @@ function pest(m){const z=m.z>0,b=z?0:Math.sin(clock*9)*2,f=m.d===3?-1:1;E(0,16,1
  else if(m.c==='b'){for(const l of[-10,0,10])line('#2b1233',3,()=>{g.moveTo(l,8);g.lineTo(l+b,17)});E(0,2,17,13,'#e0403f');line('#2b1233',2,()=>{g.moveTo(-3,-10);g.lineTo(-3,14)});E(-10,1,3,3,'#2b1233');E(4,7,3,3,'#2b1233');E(13,0,8,9,'#4a1f3d');eyes(13,-2,4,z)}
  else{const w=z?5:12+Math.sin(clock*18)*5;E(-w,-4,w,12,'#cfd8ff');E(w,-4,w,12,'#cfd8ff');E(-w,-4,4,5,'#7a83d6');E(w,-4,4,5,'#7a83d6');E(0,0,7,13,'#f5efff');eyes(0,-5,4,z)}
  g.restore();if(z){g.fillStyle='#fff';g.font='600 16px Rubik,sans-serif';g.fillText('z',12,-14+Math.sin(clock*3)*3)}}
-function kettle(p){const w=p.x!==p.nx||p.y!==p.ny,b=w?Math.sin(clock*18)*3:0,f=p.d===3?-1:1;
+function kettle(p){const main=p.i?'#ff8fb8':'#3cc9c0',lite=p.i?'#ffd3e3':'#a5f2ea';if(p.inv&&Math.sin(clock*25)>.3)return;if(p.down){g.rotate(1.6);g.globalAlpha=.75}const w=!p.down&&(p.x!==p.nx||p.y!==p.ny),b=w?Math.sin(clock*18)*3:0,f=p.d===3?-1:1;
  E(0,18,15,4,'#2b123355');E(-7,16+b/2,5,4,'#ef7b45');E(7,16-b/2,5,4,'#ef7b45');g.save();g.scale(f,1);
- line('#ef7b45',5,()=>g.arc(-13,2,8,1.4,4.9));line('#3cc9c0',7,()=>{g.moveTo(11,6);g.lineTo(20,-6)});
- E(0,2,16,14,'#3cc9c0');E(-5,-4,5,3,'#a5f2ea');E(0,-10+Math.abs(b)*-.6,11,4,'#ef7b45');E(0,-15+Math.abs(b)*-.6,3.5,3.5,'#ffd166');g.restore();
- if(p.d!==0){eyes(f*3,1,5);line('#2b1233',2,()=>g.arc(f*3,7,3,.3,2.8))}}
+ line('#ef7b45',5,()=>g.arc(-13,2,8,1.4,4.9));line(main,7,()=>{g.moveTo(11,6);g.lineTo(20,-6)});
+ E(0,2,16,14,main);E(-5,-4,5,3,lite);E(0,-10+Math.abs(b)*-.6,11,4,'#ef7b45');E(0,-15+Math.abs(b)*-.6,3.5,3.5,'#ffd166');g.restore();
+ if(p.d!==0){eyes(f*3,1,5,p.down);line('#2b1233',2,()=>g.arc(f*3,7,3,.3,2.8))}}
 function samovar(){const o=S.open;if(o)E(0,0,24+Math.sin(clock*5)*3,24,'#ffd16655');
  E(0,18,16,5,'#2b123366');const c=o?'#ffc93c':'#a98479',k=o?'#c4532b':'#7c5b5a';
  E(0,14,13,5,k);E(0,-1,15,15,c);E(-5,-6,4,6,o?'#fff0b0':'#c4a297');E(0,-15,9,4,k);E(0,-19,4,4,c);E(-16,-3,4,3,k);E(16,-3,4,3,k);line(k,4,()=>{g.moveTo(0,5);g.lineTo(0,12)})}
@@ -218,36 +233,45 @@ function draw(){g.setTransform(2,0,0,2,0,0);
  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(S.wall[y*W+x])at(x,y,()=>{
   g.fillStyle='#0f5a50';g.beginPath();g.roundRect(-23,-20,46,43,11);g.fill();g.fillStyle='#1f9478';g.beginPath();g.roundRect(-23,-23,46,37,12);g.fill();
   E(-10,-11,7,5,'#3dba8f');E(8,-3,8,5,'#3dba8f');E(-6,5,5,3,'#177561');if((x*7+y*3)%5===0)E(9,-13,4,4,'#ff9ac1')});
+ for(const b of S.grow)at(b.x,b.y,()=>{const k=Math.min(1,(8-b.t)*5+.2,b.t*.7+.3);g.scale(k,k);E(0,14,20,7,'#2b123355');
+  for(const[x,y]of[[-10,5],[10,5],[0,-8],[0,6]])E(x,y,13,12,'#6fbf4b');E(-5,-9,6,4,'#b6f07f');E(9,2,5,3,'#b6f07f');E(-9,6,3,3,'#ffd166');E(5,-4,3,3,'#ffd166')});
  for(const h of S.herbs)at(h.x,h.y,()=>{if(h.w===S.wave)herb(h);else E(0,6,4,3,'#a5718f')});
  at(S.pot.x,S.pot.y,samovar);
  for(const m of S.mobs)if(m.c!=='h')at(...pos(m),()=>pest(m));
- if(mode!=='lost')at(...pos(S.p),()=>kettle(S.p));
+ for(const p of S.ps)at(...pos(p),()=>kettle(p));
  for(const m of S.mobs)if(m.c==='h')at(...pos(m),()=>pest(m));
  for(const s of S.steam)at(s.x,s.y,()=>{g.globalAlpha=Math.min(.8,s.t);for(let i=0;i<4;i++)E(Math.cos(i*1.6+clock)*10,Math.sin(i*1.6+clock)*9-3,13,12,'#f4f0ff');g.globalAlpha=1});
  for(const b of S.bits){const r=(.5-b.t)*1.6;at(b.x+Math.cos(b.a)*r,b.y+Math.sin(b.a)*r,()=>E(0,0,4,4,b.c))}
  $('hl').textContent=`${S.l+1}. ${LEVELS[S.l].n}`;
  $('hh').textContent=S.open?'До самовара!':`${['М’ята','Ромашка','Ягоди'][S.wave]}: ще ${S.herbs.filter(h=>h.w===S.wave).length}`;
- $('hw').textContent=`Вода: ${'●'.repeat(S.water)}${'○'.repeat(3-S.water)}`;$('ht').textContent=`${S.t.toFixed(0)} с`}
+ $('hw').textContent=S.ps.map((p,i)=>`${duo?['Бірюзовий','Рожевий'][i]:'Вода'}: ${p.down?'перекинувся':'●'.repeat(p.water)+'○'.repeat(3-p.water)}`).join('   ');$('ht').textContent=`${S.t.toFixed(0)} с`}
 let last=0;function frame(t){const dt=Math.min(.04,(t-last)/1000);last=t;clock+=dt;if(mode==='play')update(dt);draw();requestAnimationFrame(frame)}
 
-function pause(){if(mode!=='play')return;mode='pause';held=[];show('Пауза','Чай ще не охолов.','Продовжити',play)}
-const press=d=>{held=held.filter(e=>e!==d);held.push(d);tap=d},lift=d=>{held=held.filter(e=>e!==d)};
+function pause(){if(mode!=='play')return;mode='pause';calm();show('Пауза','Чай ще не охолов.','Продовжити',play)}
+const lift=(d,i=0)=>{held[i]=held[i].filter(e=>e!==d)},press=(d,i=0)=>{lift(d,i);held[i].push(d);tap[i]=d};
+const who=c=>duo&&c.startsWith('Arrow')?1:0;
 const KEY={ArrowUp:0,KeyW:0,ArrowRight:1,KeyD:1,ArrowDown:2,KeyS:2,ArrowLeft:3,KeyA:3};
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;wake();
  if(e.code==='KeyP'){mode==='pause'?play():pause();return}
  if(e.code==='KeyR'&&(mode==='play'||mode==='lost'||mode==='pause')){load(S.l);play();return}
  if(mode!=='play')return;
- if(e.code in KEY){e.preventDefault();if(!e.repeat)press(KEY[e.code])}
- else if(e.code==='Space'){e.preventDefault();if(!e.repeat)puff()}});
-addEventListener('keyup',e=>{if(e.code in KEY)lift(KEY[e.code])});
+ if(e.code in KEY){e.preventDefault();if(!e.repeat)press(KEY[e.code],who(e.code))}
+ else if(e.code==='Space'){e.preventDefault();if(!e.repeat)puff()}
+ else if(e.code==='KeyE'&&!e.repeat)plant();
+ else if(duo&&e.code==='Enter'){e.preventDefault();if(!e.repeat)puff(1)}
+ else if(duo&&e.code==='ShiftRight'&&!e.repeat)plant(1)});
+addEventListener('keyup',e=>{if(e.code in KEY)lift(KEY[e.code],who(e.code))});
 addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 for(const b of document.querySelectorAll('#dirs button')){const d=+b.dataset.d;
  b.addEventListener('pointerdown',e=>{e.preventDefault();wake();press(d)});for(const x of['pointerup','pointercancel','pointerleave'])b.addEventListener(x,()=>lift(d))}
 $('puff').addEventListener('pointerdown',e=>{e.preventDefault();wake();puff()});
+$('bush').addEventListener('pointerdown',e=>{e.preventDefault();wake();plant()});
+const help=()=>{$('duo').textContent=`Гравців: ${duo?2:1}`;$('help').textContent=duo?'Бірюзовий: WASD, пробіл (пара), E (кущ). Рожевий: стрілки, Enter (пара), правий Shift (кущ). Підбіжи до друга, щоб підняти його. P: пауза. R: спочатку.':'Стрілки або WASD: рух. Пробіл: пара. E: кущ. P: пауза. R: рівень спочатку.'};help();
+$('duo').onclick=e=>{duo=!duo;help();e.currentTarget.blur();intro(S.l)};
 $('ob').onclick=()=>{wake();next()};$('pause').onclick=e=>{e.currentTarget.blur();mode==='pause'?play():pause()};
 $('snd').onclick=e=>{const b=e.currentTarget;snd=!snd;b.textContent=`Звук: ${snd?'так':'ні'}`;b.setAttribute('aria-pressed',snd);b.blur()};
 $('lv').onclick=e=>{const b=e.target.closest('button');if(b)intro(+b.dataset.l)};
 window.pykhtyk={LEVELS,get S(){return S},get mode(){return mode}};
-const hot=window.claude?.hot,start=d=>{intro(Math.min(d?.l|0,save.open,LEVELS.length-1));requestAnimationFrame(frame)};
-hot?.snapshot?.(()=>({l:S?.l||0}));hot?.ready?hot.ready(start):start(hot?.data);
+const hot=window.claude?.hot,start=d=>{duo=!!d?.duo;help();intro(Math.min(d?.l|0,save.open,LEVELS.length-1));requestAnimationFrame(frame)};
+hot?.snapshot?.(()=>({l:S?.l||0,duo}));hot?.ready?hot.ready(start):start(hot?.data);
 }</script></body></html>
